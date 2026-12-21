@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Flac Player</title>
+<style>
+  :root { --glow: 120,90,200; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #f2f2f2;
+    font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  #glow { position: fixed; inset: -20%; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(circle at 50% 85%, rgba(var(--glow), .55), transparent 55%),
+      radial-gradient(circle at 20% 10%, rgba(var(--glow), .25), transparent 50%);
+    filter: blur(40px); transition: background 1.2s ease; }
+  main { position: relative; z-index: 1; padding: 20px 16px 170px;
+    padding-top: max(20px, env(safe-area-inset-top)); max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 16px; letter-spacing: .3px; }
+  .glass { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12);
+    -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+    border-radius: 18px; }
+  .add { padding: 14px; display: grid; gap: 10px; margin-bottom: 18px; }
+  .row { display: flex; gap: 8px; }
+  button, .btn { font: inherit; color: #fff; background: rgba(255,255,255,.12);
+    border: 1px solid rgba(255,255,255,.15); border-radius: 12px; padding: 11px 14px;
+    cursor: pointer; text-align: center; }
+  button:active, .btn:active { background: rgba(255,255,255,.22); }
+  input[type=url] { flex: 1; min-width: 0; font: inherit; color: #fff; padding: 11px 12px;
+    background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.15); border-radius: 12px; }
+  input[type=file] { display: none; }
+  small { color: #aaa; line-height: 1.4; }
+  #msg { color: #ffb4b4; min-height: 1em; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  li { display: flex; align-items: center; gap: 12px; padding: 10px; cursor: pointer; }
+  li.on { background: rgba(var(--glow), .22); }
+  li img, .ph { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; flex: none;
+    background: rgba(255,255,255,.08); }
+  .t { min-width: 0; }
+  .t b, .t span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t span { color: #aaa; font-size: 13px; }
+  #empty { text-align: center; color: #888; padding: 30px 10px; }
+  #bar { position: fixed; left: 10px; right: 10px; z-index: 5;
+    bottom: max(10px, env(safe-area-inset-bottom)); padding: 10px 12px 12px;
+    max-width: 640px; margin: 0 auto;
+    background: rgba(20,20,24,.55); }
+  #bar .top { display: flex; align-items: center; gap: 12px; }
+  #cover { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; flex: none;
+    background: rgba(255,255,255,.08); box-shadow: 0 0 24px rgba(var(--glow), .6); }
+  .ctl { display: flex; gap: 4px; margin-left: auto; }
+  .ctl button { background: none; border: 0; font-size: 22px; padding: 8px 10px; }
+  #play { background: rgba(255,255,255,.95); color: #000; border-radius: 50%;
+    width: 44px; height: 44px; padding: 0; font-size: 18px; }
+  .seek { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11px; color: #bbb; }
+  input[type=range] { flex: 1; accent-color: rgb(var(--glow)); }
+  #install { display: none; }
+</style>
+</head>
+<body>
+<div id="glow"></div>
+<main>
+  <h1>🎧 Flac Player</h1>
+
+  <section class="glass add">
+    <label class="btn" for="files">📁 Elegir archivos del teléfono</label>
+    <input id="files" type="file" accept=".flac,audio/flac,audio/*" multiple>
+    <div class="row">
+      <input id="url" type="url" placeholder="Pegá un link (Drive, Dropbox, directo)">
+      <button id="addUrl">Agregar</button>
+    </div>
+    <small>Los links de Google Drive se convierten solos. El archivo tiene que estar compartido como "Cualquier persona con el enlace". Los archivos muy grandes en Drive pueden fallar por el aviso de antivirus.</small>
+    <div id="msg"></div>
+    <button id="install">📲 Instalar app</button>
+  </section>
+
+  <ul id="list"></ul>
+  <div id="empty">Todavía no hay temas. Agregá algunos arriba.</div>
+</main>
+
+<div id="bar" class="glass">
+  <div class="top">
+    <img id="cover" alt="">
+    <div class="t" style="flex:1">
+      <b id="title">Nada reproduciéndose</b>
+      <span id="artist">—</span>
+    </div>
+    <div class="ctl">
+      <button id="prev" aria-label="Anterior">⏮</button>
+      <button id="play" aria-label="Reproducir o pausar">▶</button>
+      <button id="next" aria-label="Siguiente">⏭</button>
+    </div>
+  </div>
+  <div class="seek">
+    <span id="cur">0:00</span>
+    <input id="seek" type="range" min="0" max="1000" value="0">
+    <span id="dur">0:00</span>
+  </div>
+</div>
+
+<audio id="audio" preload="metadata"></audio>
+
+<script>
+const $ = id => document.getElementById(id);
+const audio = $('audio');
+let tracks = [], idx = -1;
+
+/* ---------- Utilidades ---------- */
+const fmt = s => isFinite(s) ? Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0') : '0:00';
+const msg = t => $('msg').textContent = t || '';
+
+function convertirLink(u) {
+  try {
+    const url = new URL(u.trim());
+    if (url.hostname.includes('drive.google.com') || url.hostname.includes('docs.google.com')) {
+      const id = (u.match(/\/d\/([\w-]+)/) || [])[1] || url.searchParams.get('id');
+      if (id) return `https://drive.google.com/uc?export=download&id=${id}`;
+    }
+    if (url.hostname.includes('dropbox.com')) {
+      url.searchParams.set('dl', '1'); url.searchParams.delete('raw');
+      return url.href;
+    }
+    return url.href;
+  } catch { return null; }
+}
+
+/* ---------- Metadatos FLAC (título, artista, portada) ---------- */
+async function leerFlac(file) {
+  const out = {};
+  try {
+    const buf = await file.slice(0, 8 * 1024 * 1024).arrayBuffer();
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    if (String.fromCharCode(...u8.slice(0,4)) !== 'fLaC') return out;
+    const dec = new TextDecoder();
+    let p = 4, last = false;
+    while (!last && p + 4 <= buf.byteLength) {
+      const h = dv.getUint8(p); last = !!(h & 0x80);
+      const type = h & 0x7f;
+      const len = (dv.getUint8(p+1) << 16) | (dv.getUint8(p+2) << 8) | dv.getUint8(p+3);
+      p += 4;
+      if (p + len > buf.byteLength) break;
+      if (type === 4) { // VORBIS_COMMENT (little endian)
+        let q = p; const vl = dv.getUint32(q, true); q += 4 + vl;
+        const n = dv.getUint32(q, true); q += 4;
+        for (let i = 0; i < n; i++) {
+          const l = dv.getUint32(q, true); q += 4;
+          const s = dec.decode(u8.slice(q, q + l)); q += l;
+          const k = s.indexOf('='); if (k < 0) continue;
+          const key = s.slice(0, k).toUpperCase(), val = s.slice(k + 1);
+          if (key === 'TITLE') out.title = val;
+          if (key === 'ARTIST') out.artist = val;
+          if (key === 'ALBUM') out.album = val;
+        }
+      } else if (type === 6 && !out.cover) { // PICTURE (big endian)
+        let q = p + 4;
+        const ml = dv.getUint32(q); q += 4;
+        const mime = dec.decode(u8.slice(q, q + ml)); q += ml;
+        const dl = dv.getUint32(q); q += 4 + dl + 16;
+        const pl = dv.getUint32(q); q += 4;
+        out.cover = URL.createObjectURL(new Blob([u8.slice(q, q + pl)], { type: mime || 'image/jpeg' }));
+      }
+      p += len;
+    }
+  } catch (e) { console.warn('Metadatos:', e); }
+  return out;
+}
+
+/* ---------- Color dominante de la portada ---------- */
+function colorDe(src) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = c.height = 16;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0, 16, 16);
+      const d = x.getImageData(0, 0, 16, 16).data;
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const mx = Math.max(d[i], d[i+1], d[i+2]), mn = Math.min(d[i], d[i+1], d[i+2]);
+        const w = 1 + (mx - mn) / 64; // favorece colores vivos
+        r += d[i]*w; g += d[i+1]*w; b += d[i+2]*w; n += w;
+      }
+      res([r/n, g/n, b/n].map(v => Math.round(Math.min(255, v * 1.15))).join(','));
+    };
+    img.onerror = () => res(null);
+    img.src = src;
+  });
+}
+
+/* ---------- Agregar temas ---------- */
+async function agregarArchivos(files) {
+  for (const f of files) {
+    const t = { src: URL.createObjectURL(f), title: f.name.replace(/\.[^.]+$/, ''), artist: 'Archivo local', cover: null, color: null };
+    tracks.push(t); render();
+    leerFlac(f).then(async m => {
+      if (m.title) t.title = m.title;
+      if (m.artist) t.artist = m.artist;
+      if (m.cover) { t.cover = m.cover; t.color = await colorDe(m.cover); }
+      render();
+      if (tracks[idx] === t) mostrar(t);
+    });
+  }
+  if (idx < 0 && tracks.length) cargar(0, false);
+}
+
+function agregarLink() {
+  const src = convertirLink($('url').value);
+  if (!src) return msg('Ese link no parece válido.');
+  msg('');
+  const nombre = decodeURIComponent(src.split('/').pop().split('?')[0]) || 'Tema online';
+  tracks.push({ src, title: src.includes('drive.google') ? 'Tema de Google Drive' : nombre, artist: 'Enlace', cover: null, color: null });
+  $('url').value = '';
+  render();
+  if (idx < 0) cargar(tracks.length - 1, false);
+}
+
+/* ---------- Reproducción ---------- */
+function mostrar(t) {
+  $('title').textContent = t.title;
+  $('artist').textContent = t.artist;
+  const cv = $('cover');
+  if (t.cover) { cv.src = t.cover; cv.style.visibility = 'visible'; } else { cv.removeAttribute('src'); cv.style.visibility = 'hidden'; }
+  document.documentElement.style.setProperty('--glow', t.color || '120,90,200');
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: t.title, artist: t.artist,
+      artwork: t.cover ? [{ src: t.cover, sizes: '512x512' }] : [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }]
+    });
+  }
+}
+
+function cargar(i, reproducir = true) {
+  if (i < 0 || i >= tracks.length) return;
+  idx = i;
+  const t = tracks[i];
+  audio.src = t.src;
+  mostrar(t); render();
+  if (reproducir) audio.play().catch(e => msg('No se pudo reproducir: ' + e.message));
+}
+const siguiente = () => tracks.length && cargar((idx + 1) % tracks.length);
+const anterior = () => {
+  if (audio.currentTime > 4) audio.currentTime = 0;
+  else if (tracks.length) cargar((idx - 1 + tracks.length) % tracks.length);
+};
+const alternar = () => audio.paused ? audio.play() : audio.pause();
+
+audio.addEventListener('play', () => { $('play').textContent = '⏸'; navigator.mediaSession && (navigator.mediaSession.playbackState = 'playing'); });
+audio.addEventListener('pause', () => { $('play').textContent = '▶'; navigator.mediaSession && (navigator.mediaSession.playbackState = 'paused'); });
+audio.addEventListener('ended', siguiente);
+audio.addEventListener('error', () => msg('No se pudo cargar ese tema. Si es de Drive, revisá que esté compartido públicamente.'));
+audio.addEventListener('loadedmetadata', () => { $('dur').textContent = fmt(audio.duration); });
+audio.addEventListener('timeupdate', () => {
+  $('cur').textContent = fmt(audio.currentTime);
+  if (audio.duration) $('seek').value = (audio.currentTime / audio.duration) * 1000;
+  if ('mediaSession' in navigator && audio.duration && navigator.mediaSession.setPositionState) {
+    try { navigator.mediaSession.setPositionState({ duration: audio.duration, position: audio.currentTime, playbackRate: audio.playbackRate }); } catch {}
+  }
+});
+$('seek').addEventListener('input', e => { if (audio.duration) audio.currentTime = (e.target.value / 1000) * audio.duration; });
+
+/* ---------- Pantalla de bloqueo ---------- */
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession;
+  ms.setActionHandler('play', () => audio.play());
+  ms.setActionHandler('pause', () => audio.pause());
+  ms.setActionHandler('previoustrack', anterior);
+  ms.setActionHandler('nexttrack', siguiente);
+  ms.setActionHandler('seekto', d => { audio.currentTime = d.seekTime; });
+  ms.setActionHandler('seekbackward', d => { audio.currentTime = Math.max(0, audio.currentTime - (d.seekOffset || 10)); });
+  ms.setActionHandler('seekforward', d => { audio.currentTime += (d.seekOffset || 10); });
+}
+
+/* ---------- Lista ---------- */
+function render() {
+  $('empty').style.display = tracks.length ? 'none' : 'block';
+  const ul = $('list'); ul.innerHTML = '';
+  tracks.forEach((t, i) => {
+    const li = document.createElement('li');
+    li.className = 'glass' + (i === idx ? ' on' : '');
+    const img = t.cover ? Object.assign(document.createElement('img'), { src: t.cover }) : Object.assign(document.createElement('div'), { className: 'ph' });
+    const box = document.createElement('div'); box.className = 't';
+    box.innerHTML = '<b></b><span></span>';
+    box.children[0].textContent = t.title; box.children[1].textContent = t.artist;
+    li.append(img, box);
+    li.onclick = () => cargar(i);
+    ul.append(li);
+  });
+}
+
+/* ---------- Eventos UI ---------- */
+$('files').addEventListener('change', e => { agregarArchivos([...e.target.files]); e.target.value = ''; });
+$('addUrl').onclick = agregarLink;
+$('url').addEventListener('keydown', e => e.key === 'Enter' && agregarLink());
+$('play').onclick = alternar; $('next').onclick = siguiente; $('prev').onclick = anterior;
+
+/* ---------- PWA ---------- */
+let promptInstalar;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptInstalar = e; $('install').style.display = 'block'; });
+$('install').onclick = async () => { if (!promptInstalar) return; promptInstalar.prompt(); await promptInstalar.userChoice; promptInstalar = null; $('install').style.display = 'none'; };
+window.addEventListener('appinstalled', () => $('install').style.display = 'none');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if (/iphone|ipad/i.test(navigator.userAgent) && !navigator.standalone) {
+  msg('En iPhone: tocá Compartir → "Agregar a pantalla de inicio" para instalarla.');
+}
+render();
+</script>
+</body>
+</html>
